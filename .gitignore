@@ -1,0 +1,10 @@
+node_modules/
+.env
+app/node_modules/
+data/output/*
+!data/output/.gitkeep
+data/input/*
+!data/input/.gitkeep
+data/projects/
+.history/
+.claude/

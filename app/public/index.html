@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roman Audio Pipeline</title>
+  <style>
+    :root {
+      --bg:          #0b0b12;
+      --surface:     #12121e;
+      --surface-2:   #1a1a2a;
+      --border:      #252538;
+      --accent:      #6366f1;
+      --accent-dim:  rgba(99,102,241,.15);
+      --text:        #e2e2f0;
+      --muted:       #6b7280;
+      --success:     #10b981;
+      --danger:      #ef4444;
+      --warning:     #f59e0b;
+      --r:           10px;
+      --ease:        .18s ease;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ──────────────────────────────────────────── */
+    .header {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      height: 56px;
+      display: flex; align-items: center; gap: 28px;
+    }
+    .logo {
+      font-size: 16px; font-weight: 800;
+      background: linear-gradient(135deg, #818cf8, #a78bfa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .steps-nav {
+      display: flex; align-items: center; gap: 2px; flex: 1;
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .steps-nav::-webkit-scrollbar { display: none; }
+    .snav-item {
+      display: flex; align-items: center; gap: 7px;
+      padding: 5px 14px; border-radius: 20px;
+      color: var(--muted); font-size: 13px; white-space: nowrap;
+      transition: var(--ease); user-select: none;
+    }
+    .snav-item.done  { color: var(--success); cursor: pointer; }
+    .snav-item.done:hover { background: rgba(16,185,129,.08); }
+    .snav-item.active { background: var(--accent-dim); color: var(--accent); }
+    .snav-num {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 800; flex-shrink: 0;
+    }
+    .snav-item.active .snav-num { background: var(--accent); color: #fff; }
+    .snav-item.done   .snav-num { background: var(--success); color: #fff; }
+    .snav-sep { color: var(--border); padding: 0 2px; font-size: 18px; }
+
+    /* ── Main ────────────────────────────────────────────── */
+    .main { max-width: 1140px; margin: 0 auto; padding: 32px 24px; }
+
+    /* ── Panels ──────────────────────────────────────────── */
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .panel-title { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .panel-desc  { color: var(--muted); margin-bottom: 24px; }
+
+    /* ── Card ────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 20px;
+    }
+
+    /* ── Form ────────────────────────────────────────────── */
+    .fg { margin-bottom: 16px; }
+    .fg label {
+      display: block; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .06em;
+      color: var(--muted); margin-bottom: 6px;
+    }
+    input[type=text], input[type=password], textarea, select {
+      width: 100%; background: var(--surface-2);
+      border: 1px solid var(--border); color: var(--text);
+      border-radius: var(--r); padding: 9px 13px;
+      font: inherit; outline: none;
+      transition: border-color var(--ease);
+    }
+    input[type=text]:focus, input[type=password]:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+    }
+    textarea { resize: vertical; min-height: 200px; }
+
+    /* ── Buttons ─────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 18px; border: none; border-radius: var(--r);
+      font: 600 13px/1 inherit; cursor: pointer; transition: var(--ease);
+    }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary  { background: var(--accent); color: #fff; }
+    .btn-primary:not(:disabled):hover { background: #4f52d6; }
+    .btn-ghost    { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:not(:disabled):hover   { border-color: var(--accent); color: var(--accent); }
+    .btn-success  { background: rgba(16,185,129,.1); color: var(--success); border: 1px solid rgba(16,185,129,.25); }
+    .btn-danger   { background: rgba(239,68,68,.1);  color: var(--danger);  border: 1px solid rgba(239,68,68,.25); }
+    .btn-sm { padding: 5px 11px; font-size: 12px; border-radius: 7px; }
+
+    /* ── Action bar ──────────────────────────────────────── */
+    .action-bar {
+      display: flex; align-items: center;
+      justify-content: space-between; padding-top: 16px;
+    }
+    .action-bar-right { display: flex; gap: 8px; }
+
+    /* ── Two-pane compare ────────────────────────────────── */
+    .compare {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+      margin-bottom: 20px;
+    }
+    .pane {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r); overflow: hidden;
+    }
+    .pane-head {
+      padding: 10px 14px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .pane textarea { border: none; border-radius: 0; background: transparent; min-height: 380px; resize: none; }
+
+    /* ── Stats pills ─────────────────────────────────────── */
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .pill {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 20px; padding: 3px 12px;
+      font-size: 12px; color: var(--muted);
+    }
+    .pill b { color: var(--text); font-weight: 700; }
+
+    /* ── Segments table ──────────────────────────────────── */
+    .tbl-wrap {
+      overflow-x: auto; border: 1px solid var(--border);
+      border-radius: var(--r); margin-bottom: 20px;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      background: var(--surface-2); padding: 9px 12px; text-align: left;
+      font-size: 10px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,.02); }
+    .td-text { max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    select.sel {
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 3px 7px;
+      font: 12px/1 inherit; cursor: pointer;
+    }
+
+    /* ── Badges ──────────────────────────────────────────── */
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 4px;
+      font-size: 11px; font-weight: 700;
+    }
+    .b-narration    { background: rgba(99,102,241,.15); color: #818cf8; }
+    .b-dialogue     { background: rgba(245,158,11,.15);  color: #fbbf24; }
+    .b-description  { background: rgba(16,185,129,.15);  color: #34d399; }
+    .b-action       { background: rgba(239,68,68,.15);   color: #f87171; }
+    .b-introspection{ background: rgba(167,139,250,.15); color: #c4b5fd; }
+    .b-meta { background: var(--surface-2); color: var(--muted); }
+
+    /* ── Audio list ──────────────────────────────────────── */
+    .audio-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+    .aseg {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r); padding: 12px 14px;
+      display: grid;
+      grid-template-columns: 34px 1fr auto auto;
+      gap: 12px; align-items: center;
+      transition: border-color var(--ease);
+    }
+    .aseg.validated { border-color: var(--success); }
+    .aseg.errored   { border-color: var(--danger); }
+    .seg-idx {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: var(--surface-2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800; color: var(--muted); flex-shrink: 0;
+    }
+    .seg-body { min-width: 0; }
+    .seg-text {
+      font-size: 13px; margin-bottom: 6px;
+      overflow: hidden; display: -webkit-box;
+      -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
+    .seg-labels { display: flex; gap: 5px; flex-wrap: wrap; }
+    .seg-player { display: flex; align-items: center; }
+    audio { height: 30px; width: 200px; }
+    .seg-actions { display: flex; gap: 6px; align-items: center; }
+
+    /* ── Modal ───────────────────────────────────────────── */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.65); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; z-index: 200;
+    }
+    .overlay.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 24px; width: 460px; max-width: 92vw;
+    }
+    .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 18px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .modal-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+
+    /* ── Toast ───────────────────────────────────────────── */
+    .toasts {
+      position: fixed; bottom: 22px; right: 22px;
+      display: flex; flex-direction: column; gap: 8px; z-index: 999;
+    }
+    .toast {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 15px; font-size: 13px;
+      min-width: 220px; max-width: 340px;
+      box-shadow: 0 6px 24px rgba(0,0,0,.5);
+      animation: tslide .18s ease;
+    }
+    .toast.success { border-left: 3px solid var(--success); }
+    .toast.error   { border-left: 3px solid var(--danger);  }
+    .toast.info    { border-left: 3px solid var(--accent);  }
+    @keyframes tslide {
+      from { transform: translateX(16px); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+
+    /* ── Spinner ─────────────────────────────────────────── */
+    .spin {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.25);
+      border-top-color: #fff;
+      animation: rotating .65s linear infinite; flex-shrink: 0;
+    }
+    @keyframes rotating { to { transform: rotate(360deg); } }
+
+    /* ── Library ─────────────────────────────────────────── */
+    .lib-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 28px;
+    }
+    .lib-title { font-size: 24px; font-weight: 800; }
+    .project-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .project-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--r); padding: 18px 18px 14px;
+      cursor: pointer; transition: border-color var(--ease), transform var(--ease);
+      position: relative; display: flex; flex-direction: column; gap: 8px;
+    }
+    .project-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .pc-title { font-size: 15px; font-weight: 700; }
+    .pc-meta  { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+    .pc-actions {
+      display: flex; gap: 6px; margin-top: 6px;
+    }
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 700;
+    }
+    .s-draft      { background: rgba(107,114,128,.15); color: var(--muted); }
+    .s-translated { background: rgba(99,102,241,.15);  color: #818cf8; }
+    .s-annotated  { background: rgba(245,158,11,.15);  color: #fbbf24; }
+    .s-audio      { background: rgba(16,185,129,.15);  color: var(--success); }
+    .empty-lib {
+      text-align: center; padding: 64px 0; color: var(--muted);
+    }
+    .empty-lib p { font-size: 15px; margin-bottom: 16px; }
+
+    /* ── Config button ───────────────────────────────────── */
+    .btn-cfg {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 20px;
+      padding: 4px 14px; font: 600 12px/1 inherit;
+      cursor: pointer; transition: var(--ease); white-space: nowrap; flex-shrink: 0;
+    }
+    .btn-cfg:hover { border-color: var(--accent); color: var(--accent); }
+    .provider-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+
+    /* ── Responsive ──────────────────────────────────────── */
+    @media (max-width: 720px) {
+      .compare { grid-template-columns: 1fr; }
+      .aseg { grid-template-columns: 32px 1fr; grid-template-rows: auto auto; }
+      audio { width: 150px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ─────────────────────────────────────────────────────────── -->
+<header class="header">
+  <div class="logo">Roman Audio</div>
+  <button class="btn-ghost btn-sm" id="lib-btn" onclick="goLib()" style="display:none">← Bibliothèque</button>
+  <button class="btn-cfg" id="cfg-btn" onclick="openCfg()" title="Paramètres IA">
+    <span id="cfg-label">⚙️ Config</span>
+  </button>
+  <nav class="steps-nav" id="steps-nav">
+    <div class="snav-item active" data-step="1" onclick="navTo(1)">
+      <span class="snav-num">1</span> Saisie
+    </div>
+    <span class="snav-sep">›</span>
+    <div class="snav-item" data-step="2">
+      <span class="snav-num">2</span> Traduction
+    </div>
+    <span class="snav-sep">›</span>
+    <div class="snav-item" data-step="3">
+      <span class="snav-num">3</span> Annotation
+    </div>
+    <span class="snav-sep">›</span>
+    <div class="snav-item" data-step="4">
+      <span class="snav-num">4</span> Audio
+    </div>
+  </nav>
+</header>
+
+<!-- ── Main ───────────────────────────────────────────────────────────── -->
+<main class="main">
+
+  <!-- Library -->
+  <div id="lib-view">
+    <div class="lib-header">
+      <div class="lib-title">📚 Bibliothèque</div>
+      <button class="btn btn-primary" onclick="newProject()">+ Nouveau livre</button>
+    </div>
+    <div class="project-grid" id="project-grid">
+      <div class="empty-lib"><p>Aucun projet pour l'instant.</p></div>
+    </div>
+  </div>
+
+  <!-- Step 1 : Saisie -->
+  <div id="workspace" style="display:none">
+  <div class="panel active" id="panel-1">
+    <div class="panel-title">Texte source</div>
+    <p class="panel-desc">Entrez le titre et le texte anglais à traiter.</p>
+    <div class="card">
+      <div class="fg">
+        <label>Titre du roman</label>
+        <input type="text" id="inp-title" placeholder="ex : The Dark Forest" />
+      </div>
+      <div class="fg">
+        <label>Texte anglais</label>
+        <textarea id="inp-text" style="min-height:300px" placeholder="Paste your English text here…"></textarea>
+      </div>
+      <div class="action-bar">
+        <span style="color:var(--muted);font-size:13px" id="s1-hint"></span>
+        <button class="btn btn-primary" id="btn-translate" onclick="doTranslate()">
+          Traduire &amp; Réviser →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2 : Traduction -->
+  <div class="panel" id="panel-2">
+    <div class="panel-title">Traduction &amp; Révision</div>
+    <p class="panel-desc">Vérifiez la traduction. Modifiez le texte révisé si nécessaire avant d'annoter.</p>
+    <div class="compare">
+      <div class="pane">
+        <div class="pane-head"><span class="dot" style="background:#6366f1"></span>Traduit (brut)</div>
+        <textarea id="txt-translated" readonly></textarea>
+      </div>
+      <div class="pane">
+        <div class="pane-head"><span class="dot" style="background:#10b981"></span>Révisé (éditable)</div>
+        <textarea id="txt-reviewed"></textarea>
+      </div>
+    </div>
+    <div class="action-bar">
+      <button class="btn btn-ghost" onclick="navTo(1)">← Retour</button>
+      <button class="btn btn-primary" id="btn-annotate" onclick="doAnnotate()">
+        Annoter →
+      </button>
+    </div>
+  </div>
+
+  <!-- Step 3 : Annotation -->
+  <div class="panel" id="panel-3">
+    <div class="panel-title">Segments annotés</div>
+    <p class="panel-desc">Ajustez les labels — ils influencent directement la voix générée.</p>
+    <div class="stats" id="stats-annot"></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Ch.</th><th>Texte</th>
+            <th>Type</th><th>Intention</th><th>Émotion</th><th>Rythme</th><th>Pause</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-body"></tbody>
+      </table>
+    </div>
+    <div class="action-bar">
+      <button class="btn btn-ghost" onclick="navTo(2)">← Retour</button>
+      <button class="btn btn-primary" id="btn-audio" onclick="doAudio()">
+        Générer l'audio →
+      </button>
+    </div>
+  </div>
+
+  <!-- Step 4 : Audio -->
+  <div class="panel" id="panel-4">
+    <div class="panel-title">Écoute &amp; Validation</div>
+    <p class="panel-desc">Écoutez, relabellisez et régénérez segment par segment.</p>
+    <div class="stats" id="stats-audio"></div>
+    <div class="audio-list" id="audio-list"></div>
+  </div>
+
+  </div> <!-- /workspace -->
+
+</main>
+
+<!-- ── Config modal ──────────────────────────────────────────────────────── -->
+<div class="overlay" id="cfg-overlay" onclick="if(event.target===this)closeCfg()">
+  <div class="modal" style="width:500px">
+    <div class="modal-title">⚙️ Paramètres IA</div>
+    <div class="fg">
+      <label>Fournisseur</label>
+      <select id="cfg-provider" onchange="onProviderChange()">
+        <option value="openai">OpenAI</option>
+        <option value="groq">Groq (gratuit)</option>
+        <option value="mistral">Mistral (gratuit)</option>
+        <option value="gemini">Google Gemini (gratuit)</option>
+      </select>
+    </div>
+    <div class="fg">
+      <label>Clé API</label>
+      <div id="env-key-status" style="display:none;align-items:center;gap:8px;padding:8px 12px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2);border-radius:8px;font-size:12px;color:var(--success);margin-bottom:8px">
+        <span>✓ Clé disponible dans .env</span>
+        <button onclick="showKeyOverride()" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:11px;text-decoration:underline;margin-left:auto">Remplacer</button>
+      </div>
+      <div id="key-input-wrap" style="position:relative">
+        <input type="password" id="cfg-key" placeholder="Colle ta clé API ici" autocomplete="off" style="padding-right:42px" />
+        <button onclick="toggleKeyVis()" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px">👁</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:5px">Laisser vide pour utiliser la clé du <code style="background:var(--surface-2);padding:1px 5px;border-radius:4px">.env</code></div>
+    </div>
+    <div class="fg">
+      <label>Modèle</label>
+      <select id="cfg-model"></select>
+    </div>
+    <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;color:var(--muted)">
+      <div id="cfg-info"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeCfg()">Annuler</button>
+      <button class="btn btn-primary" onclick="saveCfg()">Sauvegarder</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Label modal ─────────────────────────────────────────────────────── -->
+<div class="overlay" id="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-title">Modifier les labels</div>
+    <input type="hidden" id="m-idx" />
+    <div class="fg">
+      <label>Type de segment</label>
+      <select id="m-type">
+        <option>narration</option><option>dialogue</option>
+        <option>description</option><option>action</option><option>introspection</option>
+      </select>
+    </div>
+    <div class="grid-2">
+      <div class="fg">
+        <label>Intention</label>
+        <select id="m-intention">
+          <option>calme</option><option>tension</option><option>mystere</option>
+          <option>urgence</option><option>emotion</option><option>exposition</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label>Émotion</label>
+        <select id="m-emotion">
+          <option>neutre</option><option>joie</option><option>tristesse</option>
+          <option>peur</option><option>colere</option><option>surprise</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label>Rythme</label>
+        <select id="m-pace">
+          <option>lent</option><option>moyen</option><option>rapide</option>
+        </select>
+      </div>
+      <div class="fg">
+        <label>Pause (ms)</label>
+        <select id="m-pause">
+          <option value="150">150 ms</option>
+          <option value="300">300 ms</option>
+          <option value="600">600 ms</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal()">Annuler</button>
+      <button class="btn btn-primary" onclick="saveModal()">Sauvegarder</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toasts ──────────────────────────────────────────────────────────── -->
+<div class="toasts" id="toasts"></div>
+
+<script>
+// ─── Provider config ─────────────────────────────────────────────────────────
+const PROVIDERS = {
+  openai:  {
+    name: 'OpenAI', color: '#818cf8',
+    models: ['gpt-4.1-mini','gpt-4o-mini','gpt-4.1','gpt-4o'],
+    keyHint: '💳 Payant — 30 RPM',
+    keyUrl: 'https://platform.openai.com/api-keys',
+  },
+  groq:    {
+    name: 'Groq', color: '#f97316',
+    models: ['llama-3.3-70b-versatile','llama-3.1-8b-instant','gemma2-9b-it'],
+    keyHint: '🟢 Gratuit — 30 RPM',
+    keyUrl: 'https://console.groq.com/keys',
+  },
+  mistral: {
+    name: 'Mistral', color: '#f59e0b',
+    models: ['mistral-small-latest','mistral-large-latest','open-mistral-7b'],
+    keyHint: '⚠️ Gratuit — 2 RPM (délai ~35s entre appels)',
+    keyUrl: 'https://console.mistral.ai/api-keys',
+  },
+  gemini:  {
+    name: 'Gemini', color: '#10b981',
+    models: ['gemini-2.0-flash','gemini-2.5-flash','gemini-2.5-pro'],
+    keyHint: '🟡 Gratuit — 10 RPM (délai ~7s entre appels)',
+    keyUrl: 'https://aistudio.google.com/apikey',
+  },
+};
+
+function loadCfg() {
+  try { return JSON.parse(localStorage.getItem('rap_provider') || 'null') || { id:'openai', key:'', model:'gpt-4.1-mini' }; }
+  catch { return { id:'openai', key:'', model:'gpt-4.1-mini' }; }
+}
+function saveCfgLS(cfg) { localStorage.setItem('rap_provider', JSON.stringify(cfg)); }
+
+let activeCfg = loadCfg();
+
+function updateCfgBtn() {
+  const p = PROVIDERS[activeCfg.id] || PROVIDERS.openai;
+  const hasKey = !!activeCfg.key;
+  document.getElementById('cfg-label').innerHTML =
+    `<span class="provider-dot" style="background:${p.color}"></span>${p.name} · ${activeCfg.model || p.models[0]}${hasKey ? '' : ' ⚠️'}`;
+}
+
+let _envKeys = {};
+
+async function openCfg() {
+  // Récupère quelles clés sont dispo dans .env
+  try { const r = await fetch('/api/config').then(r => r.json()); _envKeys = r.envKeys || {}; } catch { _envKeys = {}; }
+
+  const cfg = loadCfg();
+  document.getElementById('cfg-provider').value = cfg.id || 'openai';
+  document.getElementById('cfg-key').value = cfg.key || '';
+  onProviderChange(cfg.model);
+  document.getElementById('cfg-overlay').classList.add('open');
+}
+function closeCfg() { document.getElementById('cfg-overlay').classList.remove('open'); }
+
+function onProviderChange(selectModel) {
+  const id  = document.getElementById('cfg-provider').value;
+  const p   = PROVIDERS[id];
+
+  // Modèles
+  const sel = document.getElementById('cfg-model');
+  sel.innerHTML = p.models.map(m => `<option value="${m}">${m}</option>`).join('');
+  if (selectModel && p.models.includes(selectModel)) sel.value = selectModel;
+
+  // Info fournisseur
+  document.getElementById('cfg-info').innerHTML =
+    `${p.keyHint} — <a href="${p.keyUrl}" target="_blank" style="color:var(--accent)">${p.keyUrl}</a>`;
+
+  // Statut clé .env
+  const hasEnv = !!_envKeys[id];
+  const envStatus   = document.getElementById('env-key-status');
+  const keyWrap     = document.getElementById('key-input-wrap');
+  if (hasEnv) {
+    envStatus.style.display = 'flex';
+    // Masque l'input si pas de clé locale et .env dispo
+    const localKey = loadCfg().id === id ? loadCfg().key : '';
+    keyWrap.style.display = localKey ? '' : 'none';
+    document.getElementById('cfg-key').value = localKey || '';
+  } else {
+    envStatus.style.display = 'none';
+    keyWrap.style.display = '';
+  }
+}
+
+function showKeyOverride() {
+  document.getElementById('key-input-wrap').style.display = '';
+  document.getElementById('cfg-key').focus();
+}
+
+function saveCfg() {
+  const id    = document.getElementById('cfg-provider').value;
+  const key   = document.getElementById('cfg-key').value.trim();
+  const model = document.getElementById('cfg-model').value;
+  const hasEnv = !!_envKeys[id];
+
+  if (!key && !hasEnv) { toast('Clé API requise (ou renseigne-la dans .env).', 'error'); return; }
+
+  activeCfg = { id, key, model };
+  saveCfgLS(activeCfg);
+  updateCfgBtn();
+  closeCfg();
+  const src = key ? 'interface' : '.env';
+  toast(`Config sauvegardée — ${PROVIDERS[id].name} / ${model} (clé : ${src})`, 'success');
+}
+
+function toggleKeyVis() {
+  const inp = document.getElementById('cfg-key');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+function getProvider() { return activeCfg; }
+
+// ─── Library & Project management ────────────────────────────────────────────
+const STATUS_LABELS = {
+  draft:      { label: 'Brouillon',  cls: 's-draft' },
+  translated: { label: 'Traduit',    cls: 's-translated' },
+  annotated:  { label: 'Annoté',     cls: 's-annotated' },
+  audio:      { label: 'Audio prêt', cls: 's-audio' },
+};
+
+function showLib() {
+  document.getElementById('lib-view').style.display = '';
+  document.getElementById('workspace').style.display = 'none';
+  document.getElementById('lib-btn').style.display = 'none';
+  document.getElementById('steps-nav').style.display = 'none';
+  loadLibrary();
+}
+
+function showWorkspace() {
+  document.getElementById('lib-view').style.display = 'none';
+  document.getElementById('workspace').style.display = '';
+  document.getElementById('lib-btn').style.display = '';
+  document.getElementById('steps-nav').style.display = '';
+}
+
+function goLib() { showLib(); }
+
+async function loadLibrary() {
+  const grid = document.getElementById('project-grid');
+  grid.innerHTML = '<div style="color:var(--muted);padding:32px">Chargement…</div>';
+  try {
+    const projects = await fetch('/api/projects').then(r => r.json());
+    if (!projects.length) {
+      grid.innerHTML = '<div class="empty-lib"><p>Aucun projet pour l\'instant.</p><button class="btn btn-primary" onclick="newProject()">+ Créer le premier</button></div>';
+      return;
+    }
+    grid.innerHTML = projects.map(p => {
+      const st = STATUS_LABELS[p.status] || STATUS_LABELS.draft;
+      const date = new Date(p.updatedAt || p.createdAt).toLocaleDateString('fr-FR', { day:'2-digit', month:'short', year:'numeric' });
+      const prov = p.provider ? `${p.provider.id} · ${p.provider.model}` : '';
+      return `
+        <div class="project-card" onclick="openProject('${p.id}')">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+            <div class="pc-title">${x(p.title)}</div>
+            <span class="status-badge ${st.cls}">${st.label}</span>
+          </div>
+          <div class="pc-meta">
+            <span>${date}</span>
+            ${p.segmentCount ? `<span>${p.segmentCount} segments</span>` : ''}
+            ${prov ? `<span>${prov}</span>` : ''}
+          </div>
+          <div class="pc-actions" onclick="event.stopPropagation()">
+            <button class="btn btn-primary btn-sm" onclick="openProject('${p.id}')">Ouvrir →</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteProject('${p.id}','${x(p.title)}')">Supprimer</button>
+          </div>
+        </div>`;
+    }).join('');
+  } catch (e) {
+    grid.innerHTML = `<div style="color:var(--danger)">${e.message}</div>`;
+  }
+}
+
+async function newProject() {
+  S.projectId = null;
+  S.title = ''; S.sourceText = '';
+  S.translatedText = ''; S.reviewedText = '';
+  S.slug = null; S.segments = []; S.audioSegs = []; S.validated.clear();
+  document.getElementById('inp-title').value = '';
+  document.getElementById('inp-text').value = '';
+  showWorkspace();
+  advance(1);
+}
+
+async function openProject(id) {
+  try {
+    const p = await fetch(`/api/projects/${id}`).then(r => r.json());
+    S.projectId  = p.id;
+    S.title      = p.title      || '';
+    S.sourceText = p.sourceText || '';
+    S.translatedText = p.translatedText || '';
+    S.reviewedText   = p.reviewedText   || '';
+    S.slug       = p.audioSlug  || null;
+    S.segments   = p.segments   || [];
+    S.audioSegs  = p.audioSegments || [];
+    S.validated  = new Set();
+
+    document.getElementById('inp-title').value = p.title || '';
+    document.getElementById('inp-text').value  = p.sourceText || '';
+
+    showWorkspace();
+
+    if (p.status === 'audio' && S.audioSegs.length) {
+      renderAudioList(S.audioSegs);
+      advance(4);
+    } else if (p.status === 'annotated' && S.segments.length) {
+      renderTable(S.segments);
+      advance(3);
+    } else if (p.status === 'translated' && S.reviewedText) {
+      document.getElementById('txt-translated').value = S.translatedText;
+      document.getElementById('txt-reviewed').value   = S.reviewedText;
+      advance(2);
+    } else {
+      advance(1);
+    }
+  } catch (e) {
+    toast(`Erreur ouverture : ${e.message}`, 'error');
+  }
+}
+
+async function deleteProject(id, title) {
+  if (!confirm(`Supprimer « ${title} » ?`)) return;
+  try {
+    await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+    toast('Projet supprimé.', 'info');
+    loadLibrary();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function saveProject(patch) {
+  if (!S.projectId) {
+    // Création automatique si pas encore de projet
+    try {
+      const p = await fetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: S.title || 'Sans titre' })
+      }).then(r => r.json());
+      S.projectId = p.id;
+    } catch { return; }
+  }
+  const cfg = getProvider();
+  try {
+    await fetch(`/api/projects/${S.projectId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title:         S.title,
+        provider:      { id: cfg.id, model: cfg.model },
+        ...patch
+      })
+    });
+  } catch { /* silencieux */ }
+}
+
+// ─── State ───────────────────────────────────────────────────────────────────
+const S = {
+  step: 1,
+  projectId: null,
+  title: '', sourceText: '',
+  translatedText: '', reviewedText: '',
+  slug: null,
+  segments: [],
+  audioSegs: [],
+  validated: new Set()
+};
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+function navTo(n) {
+  if (n > S.step) return;
+  S.step = n;
+  document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i + 1 === n));
+  document.querySelectorAll('.snav-item').forEach(el => {
+    const s = +el.dataset.step;
+    el.classList.remove('active', 'done');
+    if (s === n) el.classList.add('active');
+    else if (s < n) el.classList.add('done');
+  });
+}
+
+function advance(n) {
+  S.step = n;
+  navTo(n);
+}
+
+// ─── API helper ───────────────────────────────────────────────────────────────
+async function post(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
+// ─── Step 1 → translate ───────────────────────────────────────────────────────
+async function doTranslate() {
+  const title = document.getElementById('inp-title').value.trim();
+  const text  = document.getElementById('inp-text').value.trim();
+  if (!title || !text) { toast('Titre et texte requis.', 'error'); return; }
+
+  const btn = document.getElementById('btn-translate');
+  setBusy(btn, true, 'Traduction en cours…');
+  try {
+    const r = await post('/api/pipeline/translate', { title, text, provider: getProvider() });
+    S.title = title; S.sourceText = text;
+    S.slug  = r.slug;
+    S.translatedText = r.translatedText;
+    S.reviewedText   = r.reviewedText;
+    document.getElementById('txt-translated').value = r.translatedText;
+    document.getElementById('txt-reviewed').value   = r.reviewedText;
+    await saveProject({ status:'translated', sourceText:text, translatedText:r.translatedText, reviewedText:r.reviewedText });
+    toast('Traduction & révision terminées.', 'success');
+    advance(2);
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    setBusy(btn, false, 'Traduire & Réviser →');
+  }
+}
+
+// ─── Step 2 → annotate ────────────────────────────────────────────────────────
+async function doAnnotate() {
+  const text = document.getElementById('txt-reviewed').value.trim();
+  if (!text) { toast('Texte vide.', 'error'); return; }
+
+  const btn = document.getElementById('btn-annotate');
+  setBusy(btn, true, 'Annotation en cours…');
+  try {
+    const r = await post('/api/pipeline/annotate', { title: S.title, text, provider: getProvider() });
+    S.segments = r.segments;
+    renderTable(r.segments);
+    await saveProject({ status:'annotated', reviewedText: text, segments: r.segments });
+    toast(`${r.segments.length} segments annotés.`, 'success');
+    advance(3);
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    setBusy(btn, false, 'Annoter →');
+  }
+}
+
+function renderTable(segs) {
+  const TYPES = ['narration','dialogue','description','action','introspection'];
+  const INTENTS= ['calme','tension','mystere','urgence','emotion','exposition'];
+  const EMOTS  = ['neutre','joie','tristesse','peur','colere','surprise'];
+  const PACES  = ['lent','moyen','rapide'];
+  const PAUSES = [150,300,600];
+
+  document.getElementById('tbl-body').innerHTML = segs.map((s, i) => `
+    <tr>
+      <td style="color:var(--muted);font-size:11px;font-weight:700">${pad(i+1)}</td>
+      <td style="text-align:center">${s.chapter}</td>
+      <td class="td-text" title="${x(s.text)}">${x(s.text)}</td>
+      <td><select class="sel" onchange="upd(${i},'segmentType',this.value)">${o(TYPES,s.segmentType)}</select></td>
+      <td><select class="sel" onchange="upd(${i},'intention',this.value)">${o(INTENTS,s.intention)}</select></td>
+      <td><select class="sel" onchange="upd(${i},'emotion',this.value)">${o(EMOTS,s.emotion)}</select></td>
+      <td><select class="sel" onchange="upd(${i},'pace',this.value)">${o(PACES,s.pace)}</select></td>
+      <td><select class="sel" onchange="upd(${i},'pauseMs',+this.value)">${o(PAUSES,s.pauseMs)}</select></td>
+    </tr>`).join('');
+
+  const chapters = new Set(segs.map(s => s.chapter)).size;
+  document.getElementById('stats-annot').innerHTML =
+    pill(segs.length, 'segments') + pill(chapters, chapters > 1 ? 'chapitres' : 'chapitre');
+}
+
+function upd(i, k, v) { S.segments[i][k] = v; debouncedSave({ status: 'annotated', segments: S.segments }); }
+
+// ─── Step 3 → audio ───────────────────────────────────────────────────────────
+async function doAudio() {
+  const btn = document.getElementById('btn-audio');
+  setBusy(btn, true, 'Génération audio…');
+  try {
+    const r = await post('/api/pipeline/audio', { title: S.title, segments: S.segments });
+    S.audioSegs = r.segments;
+    S.slug      = r.slug;
+    S.validated.clear();
+    renderAudioList(r.segments);
+    await saveProject({ status:'audio', audioSlug: r.slug, audioSegments: r.segments });
+    toast(`${r.segments.length} fichiers générés.`, 'success');
+    advance(4);
+  } catch (e) {
+    toast(e.message, 'error');
+  } finally {
+    setBusy(btn, false, "Générer l'audio →");
+  }
+}
+
+function renderAudioList(segs) {
+  document.getElementById('audio-list').innerHTML = segs.map((s, i) => audioRow(s, i)).join('');
+  refreshAudioStats();
+}
+
+function audioRow(s, i) {
+  const url = s.audioFile ? `/output/${S.slug}/${s.audioFile}?t=${Date.now()}` : null;
+  const err = !s.audioFile;
+  return `
+    <div class="aseg ${err ? 'errored' : ''}" id="aseg-${i}">
+      <div class="seg-idx">${pad(i+1)}</div>
+      <div class="seg-body">
+        <div class="seg-text">${x(s.text)}</div>
+        <div class="seg-labels" id="labels-${i}">${renderLabels(s)}</div>
+      </div>
+      <div class="seg-player" id="player-${i}">
+        ${url
+          ? `<audio src="${url}" controls></audio>`
+          : `<span style="color:var(--danger);font-size:12px">Erreur audio</span>`}
+      </div>
+      <div class="seg-actions">
+        <button class="btn btn-ghost btn-sm" title="Modifier les labels" onclick="openModal(${i})">✏️</button>
+        <button class="btn btn-ghost btn-sm" title="Régénérer" id="rbtn-${i}" onclick="regen(${i})">↻</button>
+        <button class="btn btn-success btn-sm" title="Valider" id="vbtn-${i}" onclick="validate(${i})">✓</button>
+      </div>
+    </div>`;
+}
+
+function renderLabels(s) {
+  return `
+    <span class="badge b-${s.segmentType}">${s.segmentType}</span>
+    <span class="badge b-meta">${s.intention}</span>
+    <span class="badge b-meta">${s.emotion}</span>
+    <span class="badge b-meta">${s.pace}</span>
+    <span class="badge b-meta">${s.pauseMs}ms</span>`;
+}
+
+// ─── Regen single segment ─────────────────────────────────────────────────────
+async function regen(i) {
+  const btn = document.getElementById(`rbtn-${i}`);
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span>';
+  try {
+    const r = await post('/api/pipeline/segment-audio', {
+      slug: S.slug, segment: S.audioSegs[i], index: i + 1
+    });
+    S.audioSegs[i].audioFile = r.audioFile;
+    S.validated.delete(i);
+    const row = document.getElementById(`aseg-${i}`);
+    row.classList.remove('errored', 'validated');
+    document.getElementById(`player-${i}`).innerHTML =
+      `<audio src="/output/${S.slug}/${r.audioFile}?t=${Date.now()}" controls></audio>`;
+    const vbtn = document.getElementById(`vbtn-${i}`);
+    vbtn.disabled = false; vbtn.style.opacity = '';
+    refreshAudioStats();
+    toast(`Segment ${i+1} régénéré.`, 'success');
+  } catch (e) {
+    toast(`Segment ${i+1} — ${e.message}`, 'error');
+  } finally {
+    btn.disabled = false; btn.innerHTML = '↻';
+  }
+}
+
+function validate(i) {
+  S.validated.add(i);
+  const row  = document.getElementById(`aseg-${i}`);
+  const vbtn = document.getElementById(`vbtn-${i}`);
+  row.classList.add('validated');
+  vbtn.disabled = true; vbtn.style.opacity = '.35';
+  refreshAudioStats();
+  toast(`Segment ${i+1} validé.`, 'success');
+}
+
+function refreshAudioStats() {
+  const total = S.audioSegs.length;
+  const errs  = S.audioSegs.filter(s => !s.audioFile).length;
+  let html = pill(total, 'segments') + pill(S.validated.size, 'validés');
+  if (errs) html += `<div class="pill" style="color:var(--danger)"><b>${errs}</b> erreur(s)</div>`;
+  document.getElementById('stats-audio').innerHTML = html;
+}
+
+// ─── Label modal ──────────────────────────────────────────────────────────────
+function openModal(i) {
+  const s = S.audioSegs[i];
+  document.getElementById('m-idx').value       = i;
+  document.getElementById('m-type').value      = s.segmentType;
+  document.getElementById('m-intention').value = s.intention;
+  document.getElementById('m-emotion').value   = s.emotion;
+  document.getElementById('m-pace').value      = s.pace;
+  document.getElementById('m-pause').value     = s.pauseMs;
+  document.getElementById('modal-overlay').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+}
+function saveModal() {
+  const i = +document.getElementById('m-idx').value;
+  S.audioSegs[i].segmentType = document.getElementById('m-type').value;
+  S.audioSegs[i].intention   = document.getElementById('m-intention').value;
+  S.audioSegs[i].emotion     = document.getElementById('m-emotion').value;
+  S.audioSegs[i].pace        = document.getElementById('m-pace').value;
+  S.audioSegs[i].pauseMs     = +document.getElementById('m-pause').value;
+  document.getElementById(`labels-${i}`).innerHTML = renderLabels(S.audioSegs[i]);
+  closeModal();
+  toast('Labels mis à jour — régénérez pour appliquer.', 'info');
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function o(vals, sel) {
+  return vals.map(v => `<option value="${v}"${v==sel?' selected':''}>${v}</option>`).join('');
+}
+function x(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function pad(n) { return String(n).padStart(3,'0'); }
+function pill(n, label) {
+  return `<div class="pill"><b>${n}</b> ${label}</div>`;
+}
+function setBusy(btn, busy, label) {
+  btn.disabled = busy;
+  btn.innerHTML = busy ? `<span class="spin"></span> ${label}` : label;
+}
+// ─── Auto-save on input ───────────────────────────────────────────────────────
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+const debouncedSave = debounce((patch) => saveProject(patch), 1200);
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('inp-title').addEventListener('input', e => {
+    S.title = e.target.value.trim();
+    if (S.title) debouncedSave({ status: 'draft', sourceText: S.sourceText });
+  });
+
+  document.getElementById('inp-text').addEventListener('input', e => {
+    S.sourceText = e.target.value;
+    debouncedSave({ status: 'draft', sourceText: S.sourceText });
+  });
+
+  document.getElementById('txt-reviewed').addEventListener('input', e => {
+    S.reviewedText = e.target.value;
+    debouncedSave({ status: 'translated', translatedText: S.translatedText, reviewedText: S.reviewedText });
+  });
+});
+
+// Init
+updateCfgBtn();
+showLib();
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+</script>
+</body>
+</html>

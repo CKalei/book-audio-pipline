@@ -1,0 +1,36 @@
+services:
+  app:
+    image: node:20-alpine
+    working_dir: /workspace/app
+    command: sh -c "npm install --prefer-offline && npm run dev"
+    env_file:
+      - .env
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - ./app:/workspace/app
+      - ./data:/workspace/data
+      - node_modules:/workspace/app/node_modules
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:latest
+    env_file:
+      - .env
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:${N8N_PORT:-5678}/
+      - GENERIC_TIMEZONE=Europe/Paris
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows
+    restart: unless-stopped
+
+volumes:
+  n8n_data:
+  node_modules:

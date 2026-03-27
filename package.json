@@ -1,0 +1,12 @@
+{
+  "name": "roman-audio-pipeline",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "app"
+  ],
+  "scripts": {
+    "dev": "npm --workspace app run dev",
+    "start": "npm --workspace app run start"
+  }
+}
